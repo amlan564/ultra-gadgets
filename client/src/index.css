@@ -2,6 +2,10 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/* site-এ dark theme নেই, তাই device-এর dark mode দেখে shadcn-এর dark: রঙ চালু হবে না।
+   শুধু <html class="dark"> দিলে তবেই dark: style কাজ করবে। */
+@custom-variant dark (&:where(.dark, .dark *));
+
 body {
   font-family: "Inter", sans-serif;
 }
@@ -41,25 +45,16 @@ body {
   --color-sidebar-ring: oklch(0.708 0 0);
 }
 
-/* custom css */
-@media screen and (min-width: 1024px) {
-  .nav-label {
-    position: relative;
+/* print (যেমন অর্ডারের রসিদ): পাতার মার্জিন শূন্য করলে browser নিজের লিঙ্ক, তারিখ আর পাতা নম্বর বসানোর
+   জায়গা পায় না; ফাঁকা জায়গাটা আমরা body-তে নিজেরা রাখি। রং আর হালকা background-ও যেন ছাপা হয় */
+@media print {
+  @page {
+    margin: 0;
   }
-  .nav-label::after {
-    content: "";
-    position: absolute;
-    bottom: -6px;
-    right: 0;
-    width: 0;
-    height: 3px;
-    background-color: black;
-    transition: width 0.5s ease-in-out;
-    transform-origin: right;
-  }
-  .nav-label:hover::after {
-    width: 100%;
-    left: 0;
-    right: auto;
+  body {
+    margin: 0;
+    padding: 12mm 10mm;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 }

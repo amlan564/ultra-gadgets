@@ -1,62 +1,228 @@
+const mongoose = require("mongoose");
 const Product = require("../../models/Product");
+
+const { buildKeywordFilter, escapeRegex } = require("../../helpers/search");
+const { categoryMatcher } = require("../../helpers/categories");
+const { SHOP_VISIBLE } = require("../../helpers/products");
+
+const MAX_PAGE_SIZE = 60;
+
+// product card-এ যা লাগে, শুধু সেটুকু (related, recently viewed)
+const CARD_FIELDS = {
+  title: 1,
+  price: 1,
+  salePrice: 1,
+  images: 1,
+  category: 1,
+  brand: 1,
+  totalStock: 1,
+  averageReview: 1,
+  reviewCount: 1,
+};
+
+// ক্রেতা আসলে যে দাম দেয়: ছাড় থাকলে salePrice, না থাকলে price।
+// দামের filter আর sort এটা দিয়েই হয়, যাতে card-এ দেখানো দামের সাথে মেলে।
+const EFFECTIVE_PRICE = {
+  $cond: [{ $gt: [{ $ifNull: ["$salePrice", 0] }, 0] }, "$salePrice", "$price"],
+};
+
+const SORTS = {
+  "price-lowtohigh": { effectivePrice: 1 },
+  "price-hightolow": { effectivePrice: -1 },
+  newest: { createdAt: -1 },
+};
+
+// "laptop,pc-components" → মেলানোর নিয়ম; পুরোনো product-এ "Laptop" থাকলেও মেলে
+// (বড়-ছোট হাত দেখা হয় না)। বেশি হলে প্রথম 30টা
+const parseCategories = (category) =>
+  typeof category === "string" && category
+    ? category
+        .split(",")
+        .map((cat) => cat.trim())
+        .filter(Boolean)
+        .slice(0, 30)
+        .map(categoryMatcher)
+    : [];
+
+// "HP,ASUS" → ["HP", "ASUS"] (বেশি হলে প্রথম 30টা)
+const parseBrands = (brand) =>
+  typeof brand === "string" && brand
+    ? brand
+        .split(",")
+        .map((b) => b.trim())
+        .filter(Boolean)
+        .slice(0, 30)
+    : [];
+
+// "1000,50000" → { $gte: 1000, $lte: 50000 }
+const parsePriceRange = (price) => {
+  if (typeof price !== "string" || !price) return null;
+  const [min, max] = price.split(",").map(Number);
+  if (isNaN(min) || isNaN(max)) return null;
+  return { $gte: min, $lte: max };
+};
 
 const getFilteredProducts = async (req, res) => {
   try {
-    const { category = [], price = [], sortBy = "price-lowtohigh" } = req.query;
+    const {
+      category = "",
+      brand = "",
+      price = "",
+      sortBy = "price-lowtohigh",
+      keyword = "",
+      availability = "",
+      rating = "",
+      page,
+      limit,
+    } = req.query;
 
-    let filters = {};
+    // search box থেকে আসা শব্দ (নিয়ম helpers/search.js-এ, suggestion-এর সাথে একই)
+    const keywordMatch = buildKeywordFilter(keyword) || {};
+    const categories = parseCategories(category);
+    const priceRange = parsePriceRange(price);
+    // rating filter: "4" → গড় rating 4 বা তার বেশি
+    const minRating = Math.min(Math.max(parseInt(rating, 10) || 0, 0), 5);
 
-    if (category.length) {
-      const normalizedCategory = category
-        .split(",")
-        .map((cat) => cat.charAt(0).toUpperCase() + cat.slice(1));
+    // "Exclude Out of Stock": শুধু stock থাকা product
+    const inStockOnly =
+      typeof availability === "string" &&
+      availability.split(",").includes("in-stock");
 
-      filters.category = { $in: normalizedCategory };
+    // keyword → ক্রেতার দাম হিসাব → দামের filter
+    const basePipeline = [
+      { $match: { ...SHOP_VISIBLE, ...keywordMatch } },
+      ...(inStockOnly ? [{ $match: { totalStock: { $gt: 0 } } }] : []),
+      ...(minRating > 0
+        ? [{ $match: { averageReview: { $gte: minRating } } }]
+        : []),
+      {
+        $addFields: {
+          effectivePrice: EFFECTIVE_PRICE,
+        },
+      },
+      ...(priceRange ? [{ $match: { effectivePrice: priceRange } }] : []),
+    ];
+
+    // category আর brand: দুটোই বাছলে দুটোই মিলতে হবে (Laptop-এর মধ্যে HP)
+    const brands = parseBrands(brand);
+    const categoryMatch = [
+      ...(categories.length
+        ? [{ $match: { category: { $in: categories } } }]
+        : []),
+      ...(brands.length
+        ? [
+            {
+              $match: {
+                brand: {
+                  $in: brands.map(
+                    (b) => new RegExp(`^${escapeRegex(b)}$`, "i"),
+                  ),
+                },
+              },
+            },
+          ]
+        : []),
+    ];
+
+    const sort = { ...(SORTS[sortBy] || SORTS["price-lowtohigh"]), _id: 1 };
+
+    // page না পাঠালে আগের মতো সব product দেয় (home page এভাবে ব্যবহার করে)
+    if (page === undefined) {
+      const products = await Product.aggregate([
+        ...basePipeline,
+        ...categoryMatch,
+        { $sort: sort },
+      ]);
+      return res.status(200).json({ success: true, data: products });
     }
 
-    // Handle price range filter
-    if (price.length) {
-      const [minPrice, maxPrice] = price.split(",").map(Number);
-      if (!isNaN(minPrice) && !isNaN(maxPrice)) {
-        filters.price = { $gte: minPrice, $lte: maxPrice };
-      }
+    // pagination: একবারে শুধু এক পাতার product
+    const pageSize = Math.min(
+      Math.max(parseInt(limit, 10) || 24, 1),
+      MAX_PAGE_SIZE,
+    );
+    const requestedPage = Math.max(parseInt(page, 10) || 1, 1);
+
+    const [result] = await Product.aggregate([
+      ...basePipeline,
+      {
+        $facet: {
+          total: [...categoryMatch, { $count: "count" }],
+          data: [
+            ...categoryMatch,
+            { $sort: sort },
+            { $skip: (requestedPage - 1) * pageSize },
+            { $limit: pageSize },
+          ],
+        },
+      },
+    ]);
+
+    // দামের slider-এর সর্বোচ্চ সীমা: সবচেয়ে দামি product-এর (ক্রেতার দেওয়া) দাম,
+    // উপরের দিকে 1000-এ গোল করা। filter-এর উপর নির্ভর করে না, তাই slider স্থির থাকে
+    const [priceStats] = await Product.aggregate([
+      { $match: SHOP_VISIBLE },
+      { $group: { _id: null, max: { $max: EFFECTIVE_PRICE } } },
+    ]);
+    const priceMax = Math.max(
+      Math.ceil((priceStats?.max || 0) / 1000) * 1000,
+      1000,
+    );
+
+    // কোনো product-এ review আছে কিনা: না থাকলে filter-এ rating অংশ লুকানো থাকে
+    const hasRatings = Boolean(
+      await Product.exists({ ...SHOP_VISIBLE, averageReview: { $gt: 0 } }),
+    );
+
+    // Brand filter-এর তালিকা: এই search আর বাছা category-র মধ্যে যে brand-গুলো আছে
+    // (Monitor বাছলে শুধু monitor-এর brand)। দাম/stock/rating filter-এ বদলায় না, তাই তালিকা স্থির থাকে
+    const brandRows = await Product.aggregate([
+      { $match: { ...SHOP_VISIBLE, ...keywordMatch } },
+      ...(categories.length
+        ? [{ $match: { category: { $in: categories } } }]
+        : []),
+      { $match: { brand: { $nin: ["", null] } } },
+      { $group: { _id: "$brand" } },
+      { $sort: { _id: 1 } },
+      { $limit: 100 },
+    ]);
+    const availableBrands = brandRows.map((row) => row._id);
+
+    const total = result.total[0]?.count || 0;
+    const totalPages = Math.max(Math.ceil(total / pageSize), 1);
+
+    // শেষ পাতার পরের পাতা চাইলে শেষ পাতাটা দেয়
+    let products = result.data;
+    let currentPage = requestedPage;
+    if (requestedPage > totalPages) {
+      currentPage = totalPages;
+      products = await Product.aggregate([
+        ...basePipeline,
+        ...categoryMatch,
+        { $sort: sort },
+        { $skip: (currentPage - 1) * pageSize },
+        { $limit: pageSize },
+      ]);
     }
-
-    let sort = {};
-
-    switch (sortBy) {
-      case "price-lowtohigh":
-        sort.price = 1;
-        break;
-
-      case "price-hightolow":
-        sort.price = -1;
-        break;
-
-      case "title-atoz":
-        sort.title = 1;
-        break;
-
-      case "title-ztoa":
-        sort.title = -1;
-        break;
-
-      default:
-        sort.price = 1;
-        break;
-    }
-
-    const products = await Product.find(filters).sort(sort);
 
     res.status(200).json({
       success: true,
       data: products,
+      priceMax,
+      hasRatings,
+      brands: availableBrands,
+      pagination: {
+        total,
+        page: currentPage,
+        limit: pageSize,
+        totalPages,
+      },
     });
   } catch (error) {
     console.log(error);
     res.status(500).json({
       success: false,
-      message: "Some error occured",
+      message: "Something went wrong. Please try again.",
     });
   }
 };
@@ -65,12 +231,14 @@ const getProductDetails = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const product = await Product.findById(id);
+    const product = mongoose.isValidObjectId(id)
+      ? await Product.findOne({ _id: id, ...SHOP_VISIBLE })
+      : null;
 
     if (!product) {
       return res.status(404).json({
         success: false,
-        message: "Product not found!",
+        message: "Product not found.",
       });
     }
 
@@ -82,7 +250,7 @@ const getProductDetails = async (req, res) => {
     console.log(error);
     res.status(500).json({
       success: false,
-      message: "Some errors occured",
+      message: "Something went wrong. Please try again.",
     });
   }
 };
@@ -96,26 +264,52 @@ const getRelatedProducts = async (req, res) => {
     if (!product) {
       return res.status(404).json({
         success: false,
-        message: "Product not found!",
+        message: "Product not found.",
       });
     }
 
-    const { category, price } = product;
+    // একই category-র product আগে (দামে যত কাছাকাছি তত আগে);
+    // কম পড়লে একই brand-এর অন্য product দিয়ে ভরে। stock শেষ হলে দেখায় না
+    const RELATED_LIMIT = 8;
+    const myPrice =
+      product.salePrice > 0 && product.salePrice < product.price
+        ? product.salePrice
+        : product.price;
 
-    const priceRange = 0.3;
-    const minPrice = price * (1 - priceRange);
-    const maxPrice = price * (1 + priceRange);
-
-    const relatedProducts = await Product.find({
-      _id: { $ne: id },
-      category: category,
-      price: {
-        $gte: minPrice,
-        $lte: maxPrice,
+    const sameCategory = await Product.aggregate([
+      {
+        $match: {
+          _id: { $ne: product._id },
+          ...SHOP_VISIBLE,
+          category: product.category,
+          totalStock: { $gt: 0 },
+        },
       },
-    })
-      .limit(6)
-      .select("title price salePrice images category");
+      { $addFields: { effectivePrice: EFFECTIVE_PRICE } },
+      {
+        $addFields: {
+          priceGap: { $abs: { $subtract: ["$effectivePrice", myPrice] } },
+        },
+      },
+      { $sort: { priceGap: 1, _id: 1 } },
+      { $limit: RELATED_LIMIT },
+      { $project: CARD_FIELDS },
+    ]);
+
+    let relatedProducts = sameCategory;
+    if (relatedProducts.length < RELATED_LIMIT && product.brand) {
+      const sameBrand = await Product.find({
+        _id: { $nin: [product._id, ...sameCategory.map((p) => p._id)] },
+        brand: product.brand,
+        ...SHOP_VISIBLE,
+        totalStock: { $gt: 0 },
+      })
+        .sort({ createdAt: -1 })
+        .limit(RELATED_LIMIT - relatedProducts.length)
+        .select(CARD_FIELDS)
+        .lean();
+      relatedProducts = [...relatedProducts, ...sameBrand];
+    }
 
     res.status(200).json({
       success: true,
@@ -125,14 +319,86 @@ const getRelatedProducts = async (req, res) => {
     console.log(error);
     res.status(500).json({
       success: false,
-      message: "Some errors occured",
+      message: "Something went wrong. Please try again.",
+    });
+  }
+};
+
+// "Recently Viewed": browser শুধু id মনে রাখে, দাম/stock এখান থেকে সবসময় নতুন আসে।
+// ?ids=a,b,c → সেই ক্রমেই ফেরত দেয়; মুছে ফেলা product বাদ যায়
+const MAX_IDS = 20;
+const getProductsByIds = async (req, res) => {
+  try {
+    const ids = String(req.query.ids || "")
+      .split(",")
+      .map((id) => id.trim())
+      .filter((id) => mongoose.isValidObjectId(id))
+      .slice(0, MAX_IDS);
+
+    if (ids.length === 0) {
+      return res.status(200).json({ success: true, data: [] });
+    }
+
+    const products = await Product.find({ _id: { $in: ids }, ...SHOP_VISIBLE })
+      .select(CARD_FIELDS)
+      .lean();
+    const byId = new Map(products.map((p) => [String(p._id), p]));
+
+    res.status(200).json({
+      success: true,
+      data: ids.map((id) => byId.get(id)).filter(Boolean),
+    });
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({
+      success: false,
+      message: "Something went wrong. Please try again.",
+    });
+  }
+};
+
+// header menu: প্রতিটা category-তে কোন কোন brand আছে ({ laptop: ["Asus", "Lenovo"], ... })।
+// "HP" আর "hp" একই brand ধরা হয়
+const getMenuBrands = async (req, res) => {
+  try {
+    const rows = await Product.aggregate([
+      {
+        $match: {
+          ...SHOP_VISIBLE,
+          brand: { $nin: ["", null] },
+          category: { $nin: ["", null] },
+        },
+      },
+      {
+        $group: {
+          _id: {
+            category: { $toLower: "$category" },
+            brand: { $toLower: "$brand" },
+          },
+          brand: { $first: "$brand" },
+        },
+      },
+      { $sort: { "_id.category": 1, "_id.brand": 1 } },
+    ]);
+    const data = {};
+    for (const row of rows) {
+      (data[row._id.category] ||= []).push(row.brand);
+    }
+    // ব্রাউজার ৫ মিনিট মনে রাখে; নতুন brand যোগ হলে কয়েক মিনিটের মধ্যে menu-তে আসে
+    res.set("Cache-Control", "public, max-age=300");
+    res.status(200).json({ success: true, data });
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({
+      success: false,
+      message: "Something went wrong. Please try again.",
     });
   }
 };
 
 const getFeaturedProducts = async (req, res) => {
   try {
-    const featuredProducts = await Product.find({ featured: true })
+    const featuredProducts = await Product.find({ featured: true, ...SHOP_VISIBLE })
       .sort({ createdAt: -1 })
       .select("title price salePrice images category totalStock featured");
 
@@ -144,7 +410,7 @@ const getFeaturedProducts = async (req, res) => {
     console.log(error);
     res.status(500).json({
       success: false,
-      message: "Some error occured",
+      message: "Something went wrong. Please try again.",
     });
   }
 };
@@ -154,4 +420,6 @@ module.exports = {
   getProductDetails,
   getRelatedProducts,
   getFeaturedProducts,
+  getProductsByIds,
+  getMenuBrands,
 };

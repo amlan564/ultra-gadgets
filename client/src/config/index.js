@@ -5,6 +5,7 @@ export const registerFormControls = [
     placeholder: "Enter your full name",
     componentType: "input",
     type: "text",
+    autoComplete: "name",
   },
   {
     name: "email",
@@ -12,6 +13,7 @@ export const registerFormControls = [
     placeholder: "Enter your email",
     componentType: "input",
     type: "email",
+    autoComplete: "email",
   },
   {
     name: "password",
@@ -19,6 +21,8 @@ export const registerFormControls = [
     placeholder: "Enter your password",
     componentType: "input",
     type: "password",
+    // browser নতুন শক্ত password সাজেস্ট করে আর save করতে চায়
+    autoComplete: "new-password",
   },
 ];
 
@@ -29,6 +33,7 @@ export const loginFormControls = [
     placeholder: "Enter your email",
     componentType: "input",
     type: "email",
+    autoComplete: "email",
   },
   {
     name: "password",
@@ -36,11 +41,13 @@ export const loginFormControls = [
     placeholder: "Enter your password",
     componentType: "input",
     type: "password",
+    autoComplete: "current-password",
   },
 ];
 
 export const addProductFormElements = [
   {
+    section: "Basic info",
     label: "Title",
     name: "title",
     componentType: "input",
@@ -48,25 +55,32 @@ export const addProductFormElements = [
     placeholder: "Enter product title",
   },
   {
+    section: "Basic info",
     label: "Description",
     name: "description",
     componentType: "textarea",
     placeholder: "Enter product description",
   },
   {
+    // তালিকা Categories page থেকে আসে (admin products page বসিয়ে দেয়)
+    section: "Basic info",
     label: "Category",
     name: "category",
     componentType: "select",
-    options: [
-      { id: "laptop", label: "Laptop" },
-      { id: "monitor", label: "Monitor" },
-      { id: "phone", label: "Phone" },
-      { id: "camera", label: "Camera" },
-      { id: "headphone", label: "Headphone" },
-    ],
+    options: [],
     placeholder: "Select product category",
   },
   {
+    // লেখার সময় আগে ব্যবহার করা brand-গুলো suggestion হিসেবে আসে (admin products page যোগ করে)
+    section: "Basic info",
+    label: "Brand",
+    name: "brand",
+    componentType: "input",
+    type: "text",
+    placeholder: "e.g. HP, ASUS, Canon",
+  },
+  {
+    section: "Price & stock",
     label: "Price",
     name: "price",
     componentType: "input",
@@ -74,6 +88,7 @@ export const addProductFormElements = [
     placeholder: "Enter product price",
   },
   {
+    section: "Price & stock",
     label: "Sale Price",
     name: "salePrice",
     componentType: "input",
@@ -81,6 +96,7 @@ export const addProductFormElements = [
     placeholder: "Enter sale price (optional)",
   },
   {
+    section: "Price & stock",
     label: "Total Stock",
     name: "totalStock",
     componentType: "input",
@@ -88,6 +104,25 @@ export const addProductFormElements = [
     placeholder: "Enter total stock",
   },
   {
+    // দামের নিচে হুবহু এটাই দেখায়; ফাঁকা রাখলে Specifications থেকে নিজে থেকে বেছে নেয়
+    section: "Details",
+    label: "Quick Overview (optional)",
+    name: "quickOverview",
+    componentType: "textarea",
+    placeholder:
+      "Shown under the price, one per line, e.g.\nRAM: 8GB LPDDR5-5500\nStorage: 512GB PCIe NVMe SSD\nLeave empty to pick from Specifications",
+  },
+  {
+    // প্রতি লাইনে "নাম: মান"; product page-এর Specifications টেবিলে দেখায়
+    section: "Details",
+    label: "Specifications (optional)",
+    name: "specifications",
+    componentType: "textarea",
+    placeholder:
+      "One per line, e.g.\nProcessor: Intel Core i5-1235U\nRAM: 8GB DDR4\nStorage: 512GB SSD",
+  },
+  {
+    section: "Visibility",
     label: "Featured Product",
     name: "featured",
     componentType: "select",
@@ -96,6 +131,18 @@ export const addProductFormElements = [
       { id: "false", label: "No" },
     ],
     placeholder: "Is this a featured product?",
+  },
+  {
+    // "No" হলে দোকানে দেখায় না, কিন্তু মুছে যায় না
+    section: "Visibility",
+    label: "Show in shop",
+    name: "showInShop",
+    componentType: "select",
+    options: [
+      { id: "yes", label: "Yes" },
+      { id: "no", label: "No (hidden)" },
+    ],
+    placeholder: "Show this product in the shop?",
   },
 ];
 
@@ -135,11 +182,6 @@ export const shoppingViewHeaderMenuItems = [
     label: "Headphone",
     path: "/shop/listing",
   },
-  {
-    id: "search",
-    label: "Search",
-    path: "/shop/search",
-  },
 ];
 
 export const filterOptions = {
@@ -168,10 +210,23 @@ export const filterOptions = {
 };
 
 export const sortOptions = [
+  { id: "newest", label: "New Arrivals" },
   { id: "price-lowtohigh", label: "Price: Low to High" },
   { id: "price-hightolow", label: "Price: High to Low" },
-  { id: "title-atoz", label: "Title: A to Z" },
-  { id: "title-ztoa", label: "Title: Z to A" },
+];
+
+// listing page প্রথমে নতুন product আগে দেখায়
+export const DEFAULT_SORT = "newest";
+
+// দামের filter-এর সীমা (server থেকে আসল সর্বোচ্চ দাম না আসা পর্যন্ত এটা)
+export const PRICE_BOUNDS = [0, 200000];
+
+// rating filter: গড় rating এর সমান বা বেশি (শুধু 3★ ও তার উপরে)
+export const ratingOptions = [4, 3];
+
+// stock-এর filter (শিরোনাম ছাড়া checkbox)
+export const availabilityOptions = [
+  { id: "in-stock", label: "Exclude Out of Stock" },
 ];
 
 export const addressFormControls = [

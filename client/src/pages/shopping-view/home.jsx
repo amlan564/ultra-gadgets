@@ -1,21 +1,16 @@
 import { Button } from "@/components/ui/button";
 import {
-  ChevronLeftIcon,
   ChevronRight,
-  ChevronRightIcon,
   Handshake,
   RotateCcw,
   Send,
   Shield,
   Truck,
 } from "lucide-react";
-import laptopImg from "@/assets/laptop.png";
-import monitorImg from "@/assets/monitor.png";
-import phoneImg from "@/assets/phone.png";
-import cameraImg from "@/assets/camera.png";
-import headphoneImg from "@/assets/headphone.png";
 import gadgets from "@/assets/gadgets.png";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import usePageTitle from "@/hooks/use-page-title";
+import useCategories from "@/hooks/use-categories";
 import { useDispatch, useSelector } from "react-redux";
 import {
   fetchAllFilteredProducts,
@@ -23,18 +18,12 @@ import {
   fetchFeaturedProducts,
 } from "@/store/shop/products-slice";
 import ShoppingProductTile from "./product-tile";
+import FeatureBanner from "@/components/shopping-view/feature-banner";
+import useCategoryNavigate from "@/hooks/use-category-navigate";
+import RecentlyViewed from "@/components/shopping-view/recently-viewed";
 import { useNavigate } from "react-router-dom";
 import { addToCart, fetchCartItems } from "@/store/shop/cart-slice";
-import toast from "react-hot-toast";
-import { getFeatureImages } from "@/store/common-slice";
-
-const categoriesWithImage = [
-  { id: "laptop", label: "Laptop", image: laptopImg },
-  { id: "monitor", label: "Monitor", image: monitorImg },
-  { id: "phone", label: "Phone", image: phoneImg },
-  { id: "camera", label: "Camera", image: cameraImg },
-  { id: "headphone", label: "Headphone", image: headphoneImg },
-];
+import { toast } from "sonner";
 
 const serviceHighlights = [
   {
@@ -64,14 +53,15 @@ const serviceHighlights = [
 ];
 
 const ShoppingHome = () => {
-  const [currentSlide, setCurrentSlide] = useState(0);
-
-  const { productList, featuredProducts } = useSelector(
-    (state) => state.shopProducts,
-  );
+  // admin panel-এর category (ক্রম আর ছবি সেখান থেকেই)
+  const categoriesWithImage = useCategories();
+  usePageTitle("UltraGadgets: Gadgets & Electronics Shop in Bangladesh", {
+    full: true,
+  });
+  const { featuredProducts } = useSelector((state) => state.shopProducts);
+  const goToCategory = useCategoryNavigate();
 
   const { cartItems } = useSelector((state) => state.shopCart);
-  const { featureImageList } = useSelector((state) => state.commonFeature);
   const { user } = useSelector((state) => state.auth);
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -106,12 +96,13 @@ const ShoppingHome = () => {
           toast.error(
             `Only ${getQuantity} quantity can be added for this product`,
           );
-          return;
+          return Promise.resolve(false);
         }
       }
     }
 
-    dispatch(
+    // card "Added ✓" দেখাবে কিনা তা জানতে সফল হলে true ফেরত দেয়
+    return dispatch(
       addToCart({
         userId: user?.id,
         productId: getCurrentProductId,
@@ -120,18 +111,12 @@ const ShoppingHome = () => {
     ).then((data) => {
       if (data?.payload?.success) {
         dispatch(fetchCartItems(user?.id));
-        toast.success("Product is added to cart");
+        toast.success("Added to cart");
+        return true;
       }
+      return false;
     });
   };
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setCurrentSlide((prevSlide) => (prevSlide + 1) % featureImageList.length);
-    }, 4000);
-
-    return () => clearInterval(timer);
-  }, [featureImageList]);
 
   useEffect(() => {
     dispatch(
@@ -143,55 +128,15 @@ const ShoppingHome = () => {
   }, [dispatch]);
 
   useEffect(() => {
-    dispatch(getFeatureImages());
-  }, [dispatch]);
-
-  useEffect(() => {
     dispatch(fetchFeaturedProducts());
   }, [dispatch]);
 
   return (
     <div className="flex flex-col min-h-screen bg-gray-50">
-      {/* feature image section */}
-      <div className="relative w-full h-[50vh] sm:h-[60vh] md:h-[75vh] lg:h-[70vh] xl:h-[85vh] overflow-hidden">
-        {featureImageList && featureImageList.length > 0
-          ? featureImageList.map((slide, index) => (
-              <img
-                key={index}
-                src={slide?.image}
-                className={`${
-                  index === currentSlide ? "opacity-100" : "opacity-0"
-                } absolute top-0 left-0 w-full h-full object-cover transition-opacity duration-2000`}
-              />
-            ))
-          : null}
-        <Button
-          onClick={() =>
-            setCurrentSlide(
-              (prevSlide) =>
-                (prevSlide - 1 + featureImageList.length) %
-                featureImageList.length,
-            )
-          }
-          variant="outline"
-          size="icon"
-          className="absolute top-1/2 left-4 transform -translate-y-1/2"
-        >
-          <ChevronLeftIcon className="w-4 h-4" />
-        </Button>
-        <Button
-          onClick={() =>
-            setCurrentSlide(
-              (prevSlide) => (prevSlide + 1) % featureImageList.length,
-            )
-          }
-          variant="outline"
-          size="icon"
-          className="absolute top-1/2 right-4 transform -translate-y-1/2"
-        >
-          <ChevronRightIcon className="w-4 h-4" />
-        </Button>
-      </div>
+      {/* feature banner section */}
+      <FeatureBanner
+        onShopNow={(slide) => goToCategory(slide.category, slide.brand)}
+      />
 
       {/* feature products section */}
       <section className="py-12">
@@ -200,7 +145,7 @@ const ShoppingHome = () => {
             <h2 className="text-xl lg:text-2xl font-bold">Featured Products</h2>
             <Button
               variant="outline"
-              className="flex items-center"
+              className="flex items-center shrink-0 border-[#00684a] text-[#00684a] hover:bg-[#00684a] hover:text-white cursor-pointer transition-colors"
               onClick={() => navigate("/shop/listing")}
             >
               View All
@@ -221,40 +166,58 @@ const ShoppingHome = () => {
           </div>
         </div>
       </section>
+
       {/* shop by category section */}
-      <section className="py-12 bg-gray-50">
+      <section className="py-12 lg:py-16 bg-white">
         <div className="px-6 xl:px-30">
-          <div className="flex items-center justify-between mb-8">
+          <div className="flex items-center justify-between gap-4 mb-8">
             <h2 className="text-xl lg:text-2xl font-bold">Shop By Category</h2>
             <Button
               variant="outline"
-              className="flex items-center"
+              className="flex items-center shrink-0 border-[#00684a] text-[#00684a] hover:bg-[#00684a] hover:text-white cursor-pointer transition-colors"
               onClick={() => navigate("/shop/listing")}
             >
               View All
               <ChevronRight className="w-4 h-4" />
             </Button>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-6">
+
+          {/* flex-wrap + justify-center: শেষ লাইনে category কম থাকলে সেগুলো মাঝখানে বসে */}
+          <div className="flex flex-wrap justify-center gap-y-6">
             {categoriesWithImage.map((categoryItem) => (
-              <div
+              <button
                 key={categoryItem.id}
+                type="button"
                 onClick={() =>
                   handleNavigateToListingPage(categoryItem, "category")
                 }
-                className="cursor-pointer"
+                className="group w-1/3 md:w-1/5 flex flex-col items-center p-2 sm:p-4 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00684a] rounded-lg"
               >
-                <div className="flex flex-col items-center justify-center p-6 max-sm:p-2">
-                  <div className="w-20 h-20 flex items-center justify-center mb-4">
-                    <img src={categoryItem.image} className="w-full h-full" />
-                  </div>
-                  <span className="font-semibold">{categoryItem.label}</span>
+                <div className="size-16 sm:size-20 flex items-center justify-center mb-3 sm:mb-4">
+                  {categoryItem.image ? (
+                    <img
+                      src={categoryItem.image}
+                      alt={categoryItem.label}
+                      className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-110"
+                    />
+                  ) : (
+                    // ছবি না থাকলে নামের প্রথম অক্ষর
+                    <span className="grid size-full place-items-center rounded-full bg-[#e6f4ef] text-2xl font-bold text-[#00684a] transition-transform duration-300 group-hover:scale-110">
+                      {categoryItem.label.charAt(0)}
+                    </span>
+                  )}
                 </div>
-              </div>
+                <span className="text-sm sm:text-base font-semibold text-gray-900 transition-colors duration-300 group-hover:text-[#00684a]">
+                  {categoryItem.label}
+                </span>
+              </button>
             ))}
           </div>
         </div>
       </section>
+
+      {/* আগে দেখা product (ফিরে আসা ক্রেতার জন্য; প্রথমবার এলে লুকানো) */}
+      <RecentlyViewed />
 
       {/* service highlights section */}
       <section className="py-12">

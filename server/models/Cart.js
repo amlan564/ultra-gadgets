@@ -6,6 +6,8 @@ const CartSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
+      // একজনের একটাই cart (একসাথে দুবার "Add to Cart" চাপলে দুটো cart হয়ে যেত)
+      unique: true,
     },
     items: [
       {

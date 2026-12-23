@@ -1,5 +1,6 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 import axios from "axios";
+import { authHeaders } from "@/lib/auth-headers";
 
 const initialState = {
   isLoading: false,
@@ -11,22 +12,24 @@ export const addAddress = createAsyncThunk(
   async (formData) => {
     const response = await axios.post(
       `${import.meta.env.VITE_API_URL}/api/shop/address/add`,
-      formData
+      formData,
+      { headers: authHeaders() },
     );
 
     return response?.data;
-  }
+  },
 );
 
 export const fetchAllAddress = createAsyncThunk(
   "/addresses/fetchAllAddress",
   async (userId) => {
     const response = await axios.get(
-      `${import.meta.env.VITE_API_URL}/api/shop/address/get/${userId}`
+      `${import.meta.env.VITE_API_URL}/api/shop/address/get/${userId}`,
+      { headers: authHeaders() },
     );
 
     return response?.data;
-  }
+  },
 );
 
 export const updateAddress = createAsyncThunk(
@@ -36,11 +39,12 @@ export const updateAddress = createAsyncThunk(
       `${
         import.meta.env.VITE_API_URL
       }/api/shop/address/update/${userId}/${addressId}`,
-      formData
+      formData,
+      { headers: authHeaders() },
     );
 
     return response?.data;
-  }
+  },
 );
 
 export const deleteAddress = createAsyncThunk(
@@ -49,11 +53,12 @@ export const deleteAddress = createAsyncThunk(
     const response = await axios.delete(
       `${
         import.meta.env.VITE_API_URL
-      }/api/shop/address/delete/${userId}/${addressId}`
+      }/api/shop/address/delete/${userId}/${addressId}`,
+      { headers: authHeaders() },
     );
 
     return response?.data;
-  }
+  },
 );
 
 const addressSlice = createSlice({
@@ -65,7 +70,7 @@ const addressSlice = createSlice({
       .addCase(addAddress.pending, (state) => {
         state.isLoading = true;
       })
-      .addCase(addAddress.fulfilled, (state, action) => {
+      .addCase(addAddress.fulfilled, (state) => {
         state.isLoading = false;
       })
       .addCase(addAddress.rejected, (state) => {

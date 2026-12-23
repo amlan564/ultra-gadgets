@@ -1,7 +1,18 @@
 {
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/shop/product/:id",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": "(?i).*(facebookexternalhit|facebot|whatsapp|meta-externalagent|twitterbot|linkedinbot|slackbot|telegrambot|discordbot|skypeuripreview|pinterest|redditbot|embedly|viber|snapchat|googlebot|bingbot|applebot).*"
+        }
+      ],
+      "destination": "/api/share?id=:id"
+    },
+    {
+      "source": "/((?!api/).*)",
       "destination": "/"
     }
   ]

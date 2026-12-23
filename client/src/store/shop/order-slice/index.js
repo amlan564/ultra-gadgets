@@ -1,69 +1,57 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import axios from "axios";
+import { authHeaders } from "@/lib/auth-headers";
 
 const initialState = {
   clientSecret: null,
   isLoading: false,
   orderId: null,
-  orderList: [],
-  orderDetails: null,
 };
 
 export const createOrder = createAsyncThunk(
   "/order/createOrder",
-  async (orderData) => {
-    const response = await axios.post(
-      `${import.meta.env.VITE_API_URL}/api/shop/order/create`,
-      orderData
-    );
+  async (orderData, { rejectWithValue }) => {
+    try {
+      const response = await axios.post(
+        `${import.meta.env.VITE_API_URL}/api/shop/order/create`,
+        orderData,
+        { headers: authHeaders() },
+      );
 
-    return response?.data;
-  }
+      return response?.data;
+    } catch (error) {
+      // server-এর কারণ ("Only 2 left of …", "Invalid promo code." ইত্যাদি) page-এ দেখানোর জন্য
+      return rejectWithValue(
+        error.response?.data || { message: "Could not place your order." },
+      );
+    }
+  },
 );
 
 // for stripe
 export const capturePayment = createAsyncThunk(
   "/order/capturePayment",
-  async ({ paymentId, orderId }) => {
-    const response = await axios.post(
-      `${import.meta.env.VITE_API_URL}/api/shop/order/capture`,
-      { paymentId, orderId }
-    );
-
-    return response?.data;
-  }
-);
-
-export const getAllOrdersByUserId = createAsyncThunk(
-  "/order/getAllOrdersByUserId",
-  async (userId) => {
-    const response = await axios.get(
-      `${import.meta.env.VITE_API_URL}/api/shop/order/list/${userId}`
-    );
-
-    return response?.data;
-  }
-);
-
-export const getOrderDetails = createAsyncThunk(
-  "/order/getOrderDetails",
-  async (id) => {
-    const response = await axios.get(
-      `${import.meta.env.VITE_API_URL}/api/shop/order/details/${id}`
-    );
-
-    return response?.data;
-  }
+  // server অর্ডারের নিজের payment দেখে নিশ্চিত করে, তাই শুধু orderId পাঠানো হয়
+  async ({ orderId }, { rejectWithValue }) => {
+    try {
+      const response = await axios.post(
+        `${import.meta.env.VITE_API_URL}/api/shop/order/capture`,
+        { orderId },
+        { headers: authHeaders() },
+      );
+      return response?.data;
+    } catch (error) {
+      return rejectWithValue(
+        error.response?.data || { message: "Could not confirm your payment." },
+      );
+    }
+  },
 );
 
 const shoppingOrderSlice = createSlice({
   name: "shoppingOrderSlice",
   initialState,
-  reducers: {
-    resetOrderDetails: (state) => {
-      state.orderDetails = null;
-    },
-  },
+  reducers: {},
   extraReducers: (bulider) => {
     bulider
       .addCase(createOrder.pending, (state) => {
@@ -75,7 +63,7 @@ const shoppingOrderSlice = createSlice({
         state.orderId = action.payload.orderId;
         sessionStorage.setItem(
           "currentOrderId",
-          JSON.stringify(action.payload.orderId)
+          JSON.stringify(action.payload.orderId),
         );
       })
       .addCase(createOrder.rejected, (state) => {
@@ -86,7 +74,7 @@ const shoppingOrderSlice = createSlice({
       .addCase(capturePayment.pending, (state) => {
         state.isLoading = true;
       })
-      .addCase(capturePayment.fulfilled, (state, action) => {
+      .addCase(capturePayment.fulfilled, (state) => {
         state.isLoading = false;
         state.orderId = null;
         state.clientSecret = null;
@@ -94,32 +82,8 @@ const shoppingOrderSlice = createSlice({
       })
       .addCase(capturePayment.rejected, (state) => {
         state.isLoading = true;
-      })
-      .addCase(getAllOrdersByUserId.pending, (state) => {
-        state.isLoading = true;
-      })
-      .addCase(getAllOrdersByUserId.fulfilled, (state, action) => {
-        state.isLoading = false;
-        state.orderList = action.payload.data;
-      })
-      .addCase(getAllOrdersByUserId.rejected, (state) => {
-        state.isLoading = true;
-        state.orderList = [];
-      })
-      .addCase(getOrderDetails.pending, (state) => {
-        state.isLoading = true;
-      })
-      .addCase(getOrderDetails.fulfilled, (state, action) => {
-        state.isLoading = false;
-        state.orderDetails = action.payload.data;
-      })
-      .addCase(getOrderDetails.rejected, (state) => {
-        state.isLoading = true;
-        state.orderDetails = null;
       });
   },
 });
-
-export const { resetOrderDetails } = shoppingOrderSlice.actions;
 
 export default shoppingOrderSlice.reducer;

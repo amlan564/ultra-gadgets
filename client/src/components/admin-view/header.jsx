@@ -18,7 +18,7 @@ const AdminHeader = ({ setOpen }) => {
     <header className="flex items-center justify-between px-6 lg:px-10 py-3 bg-background border-b border-gray-200 fixed top-0 z-40 w-full">
       <Button
         onClick={() => setOpen(true)}
-        className="lg:hidden bg-black text-white cursor-pointer"
+        className="lg:hidden bg-[#00684a] hover:bg-[#00593f] text-white cursor-pointer"
         size="lg"
       >
         <AlignJustify />
@@ -27,7 +27,7 @@ const AdminHeader = ({ setOpen }) => {
       <div className="flex flex-1 justify-end">
         <Button
           onClick={handleLogout}
-          className="cursor-pointer flex items-center"
+          className="cursor-pointer flex items-center bg-[#00684a] hover:bg-[#00593f] text-white"
           size="lg"
         >
           <LogOut />
