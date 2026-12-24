@@ -16,6 +16,7 @@ const initialState = {
   productDetails: null,
   relatedProducts: [],
   featuredProducts: [],
+  homeSectionsLoading: true,
   homeSections: {
     featured: [],
     newArrivals: [],
@@ -198,9 +199,16 @@ const shoppingProductSlice = createSlice({
         state.featuredProducts = [];
       })
       .addCase(fetchHomeSections.fulfilled, (state, action) => {
+        state.homeSectionsLoading = false;
         if (action.payload?.data) {
           state.homeSections = action.payload.data;
         }
+      })
+      .addCase(fetchHomeSections.pending, (state) => {
+        state.homeSectionsLoading = true;
+      })
+      .addCase(fetchHomeSections.rejected, (state) => {
+        state.homeSectionsLoading = false;
       });
   },
 });

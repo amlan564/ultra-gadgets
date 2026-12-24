@@ -23,6 +23,7 @@ import RecentlyViewed from "@/components/shopping-view/recently-viewed";
 import { useNavigate } from "react-router-dom";
 import { addToCart, fetchCartItems } from "@/store/shop/cart-slice";
 import { toast } from "sonner";
+import { HomePageSkeleton } from "@/components/shopping-view/page-skeletons";
 
 const ProductRow = ({
   title,
@@ -132,7 +133,9 @@ const ShoppingHome = () => {
   usePageTitle("UltraGadgets: Gadgets & Electronics Shop in Bangladesh", {
     full: true,
   });
-  const { homeSections } = useSelector((state) => state.shopProducts);
+  const { homeSections, homeSectionsLoading } = useSelector(
+    (state) => state.shopProducts,
+  );
   const [newsletterEmail, setNewsletterEmail] = useState("");
   const [newsletterStatus, setNewsletterStatus] = useState(null);
   const [subscribing, setSubscribing] = useState(false);
@@ -236,6 +239,10 @@ const ShoppingHome = () => {
       setSubscribing(false);
     }
   };
+
+  if (homeSectionsLoading) {
+    return <HomePageSkeleton />;
+  }
 
   return (
     <div className="flex flex-col min-h-screen bg-gray-50">

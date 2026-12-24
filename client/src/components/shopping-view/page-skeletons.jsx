@@ -1,5 +1,51 @@
 import { Skeleton } from "@/components/ui/skeleton";
 
+export const HomePageSkeleton = () => (
+  <div className="min-h-screen flex flex-col bg-gray-50" aria-label="Loading home">
+    <Skeleton className="h-[220px] sm:h-[280px] lg:h-[360px] w-full rounded-none" />
+    {[false, true].map((gray, index) => (
+      <div
+        key={index}
+        className={`py-12 ${gray ? "bg-white" : "bg-gray-50"}`}
+      >
+        <div className="px-6 xl:px-30">
+          <Skeleton className="mb-8 h-7 w-44" />
+          <div className="flex gap-4 sm:gap-6 overflow-hidden">
+            {Array.from({ length: 5 }).map((_, cardIndex) => (
+              <div
+                key={cardIndex}
+                className="w-[46%] sm:w-[31%] md:w-[23%] lg:w-[calc((100%-96px)/5)] shrink-0 rounded-lg border border-gray-200 bg-white p-3"
+              >
+                <Skeleton className="aspect-square w-full rounded-md" />
+                <Skeleton className="mt-3 h-4 w-full" />
+                <Skeleton className="mt-2 h-4 w-2/3" />
+                <Skeleton className="mt-3 h-5 w-24" />
+                <Skeleton className="mt-4 h-9 w-full" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    ))}
+    <div className="bg-white py-12">
+      <div className="px-6 xl:px-30">
+        <Skeleton className="mb-8 h-7 w-48" />
+        <div className="flex flex-wrap justify-center gap-6">
+          {Array.from({ length: 5 }).map((_, index) => (
+            <div
+              key={index}
+              className="w-1/3 md:w-1/5 flex flex-col items-center"
+            >
+              <Skeleton className="size-16 sm:size-20 rounded-full" />
+              <Skeleton className="mt-3 h-4 w-20" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  </div>
+);
+
 // login যাচাই চলার সময় (reload দিলে) পাতার আকারের ধূসর কাঠামো; আসল পাতার একই মাপ আর জায়গা,
 // তাই পাতা এলে কিছু লাফায় না
 
