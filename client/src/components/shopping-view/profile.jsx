@@ -13,6 +13,9 @@ import ProfileImageUpload from "./image-upload";
 import { MIN_PASSWORD_LENGTH } from "@/lib/password";
 import { MAX_NAME_LENGTH, cleanName } from "@/lib/account-rules";
 import { normalizeBdPhone } from "@/lib/phone";
+import ConfirmDialog from "@/components/common/confirm-dialog";
+import { deleteUserAccount } from "@/store/auth-slice";
+import { useNavigate } from "react-router-dom";
 
 const PHONE_ERROR =
   "Enter a valid Bangladeshi mobile number (e.g. 01712345678).";
@@ -154,7 +157,68 @@ const Profile = ({ onDirtyChange }) => {
         </CardContent>
       </Card>
       <PasswordCard onDirtyChange={setPasswordDirty} />
+      <DeleteAccountCard />
     </div>
+  );
+};
+
+const DeleteAccountCard = () => {
+  const dispatch = useDispatch();
+  const navigate = useNavigate();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  const handleDelete = () => {
+    if (deleting) return;
+    setDeleting(true);
+    dispatch(deleteUserAccount())
+      .unwrap()
+      .then(() => {
+        toast.success("Your account has been deleted");
+        setConfirmOpen(false);
+        navigate("/shop/home");
+      })
+      .catch((error) => {
+        toast.error(
+          error?.message || "Could not delete your account. Please try again.",
+        );
+      })
+      .finally(() => setDeleting(false));
+  };
+
+  return (
+    <>
+      <Card className="border border-red-200 shadow-sm">
+        <CardHeader>
+          <CardTitle className="font-bold text-red-600">Delete Account</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <p className="text-sm text-gray-600">
+            Permanently delete your profile and personal account data. Order
+            records will be kept without your personal information.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setConfirmOpen(true)}
+            className="border-red-300 text-red-600 hover:bg-red-50 hover:text-red-700"
+          >
+            Delete my account
+          </Button>
+        </CardContent>
+      </Card>
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={(open) => !deleting && setConfirmOpen(open)}
+        title="Delete your account?"
+        description="This action cannot be undone. Your cart, addresses, wishlist, reviews and account information will be removed."
+        cancelText="Keep account"
+        confirmText={deleting ? "Deleting…" : "Delete account"}
+        onConfirm={handleDelete}
+        loading={deleting}
+        destructive
+      />
+    </>
   );
 };
 

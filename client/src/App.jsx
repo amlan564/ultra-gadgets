@@ -35,6 +35,7 @@ const AdminProducts = lazy(() => import("./pages/admin-view/products"));
 const AdminBanners = lazy(() => import("./pages/admin-view/banners"));
 const AdminPromoCodes = lazy(() => import("./pages/admin-view/promo-codes"));
 const AdminCategories = lazy(() => import("./pages/admin-view/categories"));
+const AdminBrands = lazy(() => import("./pages/admin-view/brands"));
 const ShoppingCartPage = lazy(loadCart);
 const ShoppingAccount = lazy(() => import("./pages/shopping-view/account"));
 const Payment = lazy(() => import("./pages/shopping-view/payment"));
@@ -143,6 +144,7 @@ function App() {
             <Route path="products" element={<AdminProducts />} />
             <Route path="promo-codes" element={<AdminPromoCodes />} />
             <Route path="categories" element={<AdminCategories />} />
+            <Route path="brands" element={<AdminBrands />} />
           </Route>
           <Route
             path="/shop"

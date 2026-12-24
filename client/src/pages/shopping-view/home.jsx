@@ -1,21 +1,20 @@
 import { Button } from "@/components/ui/button";
 import {
+  ChevronLeft,
   ChevronRight,
-  Handshake,
-  RotateCcw,
   Send,
-  Shield,
-  Truck,
+  Star,
 } from "lucide-react";
 import gadgets from "@/assets/gadgets.png";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
+import axios from "axios";
 import usePageTitle from "@/hooks/use-page-title";
 import useCategories from "@/hooks/use-categories";
 import { useDispatch, useSelector } from "react-redux";
 import {
   fetchAllFilteredProducts,
   fetchProductDetails,
-  fetchFeaturedProducts,
+  fetchHomeSections,
 } from "@/store/shop/products-slice";
 import ShoppingProductTile from "./product-tile";
 import FeatureBanner from "@/components/shopping-view/feature-banner";
@@ -25,32 +24,107 @@ import { useNavigate } from "react-router-dom";
 import { addToCart, fetchCartItems } from "@/store/shop/cart-slice";
 import { toast } from "sonner";
 
-const serviceHighlights = [
-  {
-    id: "free-delivery",
-    title: "Free Delivery",
-    description: "On orders Tk 5000+",
-    icon: <Truck className="size-14 text-blue-500" />,
-  },
-  {
-    id: "easy-returns",
-    title: "Easy Returns",
-    description: "7 day policy",
-    icon: <RotateCcw className="size-14 text-[#00684a]" />,
-  },
-  {
-    id: "warranty",
-    title: "Warranty",
-    description: "Official warranty",
-    icon: <Shield className="size-14 text-violet-700" />,
-  },
-  {
-    id: "support",
-    title: "24/7 Support",
-    description: "Always here",
-    icon: <Handshake className="size-14 text-orange-700" />,
-  },
-];
+const ProductRow = ({
+  title,
+  products,
+  handleGetProductDetails,
+  handleAddToCart,
+  background = "white",
+}) => {
+  const scrollerRef = useRef(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const updateArrows = () => {
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    setCanScrollLeft(scroller.scrollLeft > 4);
+    setCanScrollRight(
+      scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 4,
+    );
+  };
+
+  useEffect(() => {
+    updateArrows();
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    scroller.addEventListener("scroll", updateArrows);
+    window.addEventListener("resize", updateArrows);
+    return () => {
+      scroller.removeEventListener("scroll", updateArrows);
+      window.removeEventListener("resize", updateArrows);
+    };
+  }, [products]);
+
+  const scrollRow = (direction) => {
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    scroller.scrollBy({
+      left: direction * scroller.clientWidth,
+      behavior: "smooth",
+    });
+  };
+
+  if (!products?.length) return null;
+
+  return (
+    <section
+      className={`py-12 ${background === "gray" ? "bg-gray-50" : "bg-white"}`}
+      aria-label={title}
+    >
+      <div className="px-6 xl:px-30">
+        <div className="flex items-center justify-between gap-4 mb-8">
+          <h2 className="text-xl lg:text-2xl font-bold">{title}</h2>
+          <div className="hidden sm:flex items-center gap-2">
+            {(canScrollLeft || canScrollRight) && (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  disabled={!canScrollLeft}
+                  onClick={() => scrollRow(-1)}
+                  aria-label={`Previous ${title}`}
+                  className="size-9 rounded-full"
+                >
+                  <ChevronLeft className="size-5" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  disabled={!canScrollRight}
+                  onClick={() => scrollRow(1)}
+                  aria-label={`Next ${title}`}
+                  className="size-9 rounded-full"
+                >
+                  <ChevronRight className="size-5" />
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
+        <div
+          ref={scrollerRef}
+          className="-mx-6 px-6 sm:mx-0 sm:px-0 flex gap-4 sm:gap-6 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {products.map((product) => (
+            <div
+              key={product._id}
+              className="w-[46%] sm:w-[31%] md:w-[23%] lg:w-[calc((100%-96px)/5)] 2xl:w-[calc((100%-96px)/5)] shrink-0 snap-start"
+            >
+              <ShoppingProductTile
+                product={product}
+                handleGetProductDetails={handleGetProductDetails}
+                handleAddToCart={handleAddToCart}
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+};
 
 const ShoppingHome = () => {
   // admin panel-এর category (ক্রম আর ছবি সেখান থেকেই)
@@ -58,7 +132,10 @@ const ShoppingHome = () => {
   usePageTitle("UltraGadgets: Gadgets & Electronics Shop in Bangladesh", {
     full: true,
   });
-  const { featuredProducts } = useSelector((state) => state.shopProducts);
+  const { homeSections } = useSelector((state) => state.shopProducts);
+  const [newsletterEmail, setNewsletterEmail] = useState("");
+  const [newsletterStatus, setNewsletterStatus] = useState(null);
+  const [subscribing, setSubscribing] = useState(false);
   const goToCategory = useCategoryNavigate();
 
   const { cartItems } = useSelector((state) => state.shopCart);
@@ -128,8 +205,37 @@ const ShoppingHome = () => {
   }, [dispatch]);
 
   useEffect(() => {
-    dispatch(fetchFeaturedProducts());
+    dispatch(fetchHomeSections());
   }, [dispatch]);
+
+  const handleNewsletterSubmit = async (event) => {
+    event.preventDefault();
+    if (subscribing) return;
+    setSubscribing(true);
+    setNewsletterStatus(null);
+    try {
+      const { data } = await axios.post(
+        `${import.meta.env.VITE_API_URL}/api/shop/newsletter/subscribe`,
+        { email: newsletterEmail },
+      );
+      setNewsletterStatus({
+        type: "success",
+        message: data?.welcomeCode
+          ? `Welcome! Use ${data.welcomeCode} for ${data.welcomeDiscount}% off your first order.`
+          : data?.message || "You're subscribed.",
+      });
+      setNewsletterEmail("");
+    } catch (error) {
+      setNewsletterStatus({
+        type: "error",
+        message:
+          error?.response?.data?.message ||
+          "Could not subscribe. Please try again.",
+      });
+    } finally {
+      setSubscribing(false);
+    }
+  };
 
   return (
     <div className="flex flex-col min-h-screen bg-gray-50">
@@ -138,48 +244,25 @@ const ShoppingHome = () => {
         onShopNow={(slide) => goToCategory(slide.category, slide.brand)}
       />
 
-      {/* feature products section */}
-      <section className="py-12">
-        <div className="px-6 xl:px-30">
-          <div className="flex items-center justify-between mb-8">
-            <h2 className="text-xl lg:text-2xl font-bold">Featured Products</h2>
-            <Button
-              variant="outline"
-              className="flex items-center shrink-0 border-[#00684a] text-[#00684a] hover:bg-[#00684a] hover:text-white cursor-pointer transition-colors"
-              onClick={() => navigate("/shop/listing")}
-            >
-              View All
-              <ChevronRight className="w-4 h-4" />
-            </Button>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-6">
-            {featuredProducts && featuredProducts.length > 0
-              ? featuredProducts.map((productItem, index) => (
-                  <ShoppingProductTile
-                    key={index}
-                    product={productItem}
-                    handleGetProductDetails={handleGetProductDetails}
-                    handleAddToCart={handleAddToCart}
-                  />
-                ))
-              : null}
-          </div>
-        </div>
-      </section>
-
+      <ProductRow
+        title="Featured Products"
+        products={homeSections.featured}
+        background="white"
+        handleGetProductDetails={handleGetProductDetails}
+        handleAddToCart={handleAddToCart}
+      />
+      <ProductRow
+        title="New Arrivals"
+        products={homeSections.newArrivals}
+        background="gray"
+        handleGetProductDetails={handleGetProductDetails}
+        handleAddToCart={handleAddToCart}
+      />
       {/* shop by category section */}
       <section className="py-12 lg:py-16 bg-white">
         <div className="px-6 xl:px-30">
           <div className="flex items-center justify-between gap-4 mb-8">
             <h2 className="text-xl lg:text-2xl font-bold">Shop By Category</h2>
-            <Button
-              variant="outline"
-              className="flex items-center shrink-0 border-[#00684a] text-[#00684a] hover:bg-[#00684a] hover:text-white cursor-pointer transition-colors"
-              onClick={() => navigate("/shop/listing")}
-            >
-              View All
-              <ChevronRight className="w-4 h-4" />
-            </Button>
           </div>
 
           {/* flex-wrap + justify-center: শেষ লাইনে category কম থাকলে সেগুলো মাঝখানে বসে */}
@@ -216,33 +299,90 @@ const ShoppingHome = () => {
         </div>
       </section>
 
-      {/* আগে দেখা product (ফিরে আসা ক্রেতার জন্য; প্রথমবার এলে লুকানো) */}
-      <RecentlyViewed />
-
-      {/* service highlights section */}
-      <section className="py-12">
-        <div className="px-6 xl:px-30">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {serviceHighlights.map((serviceItem) => (
-              <div
-                key={serviceItem.id}
-                className="bg-gray-200 flex items-center gap-4 p-4 rounded-lg"
-              >
-                {serviceItem.icon}
-                <div>
-                  <h2 className="font-bold mb-1">{serviceItem.title}</h2>
-                  <h4 className="text-sm text-muted-foreground">
-                    {serviceItem.description}
-                  </h4>
-                </div>
-              </div>
-            ))}
+      {homeSections.brands?.length > 0 && (
+        <section className="py-12 bg-gray-50" aria-labelledby="top-brands">
+          <div className="px-6 xl:px-30">
+            <h2 id="top-brands" className="text-xl lg:text-2xl font-bold mb-8">
+              Top Brands
+            </h2>
+            <div className="-mx-6 px-6 sm:mx-0 sm:px-0 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+              {homeSections.brands.slice(0, 12).map((brand) => (
+                <button
+                  type="button"
+                  key={brand.name}
+                  onClick={() =>
+                    navigate(
+                      `/shop/listing?brand=${encodeURIComponent(brand.name)}`,
+                    )
+                  }
+                  className="h-24 rounded-lg border border-gray-200 bg-white p-3 flex flex-col items-center justify-center gap-2 hover:border-[#00684a] hover:shadow-sm cursor-pointer"
+                >
+                  {brand.image ? (
+                    <img
+                      src={brand.image}
+                      alt={brand.name}
+                      className="h-12 w-full object-contain"
+                    />
+                  ) : (
+                    <span className="grid size-12 place-items-center rounded-full bg-[#e6f4ef] text-sm font-bold text-[#00684a]">
+                      {brand.name.charAt(0).toUpperCase()}
+                    </span>
+                  )}
+                  <span className="text-sm font-semibold">{brand.name}</span>
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
+
+      <ProductRow
+        title="Best Sellers"
+        products={homeSections.bestSellers}
+        background="white"
+        handleGetProductDetails={handleGetProductDetails}
+        handleAddToCart={handleAddToCart}
+      />
+
+      {/* আগে দেখা product (ফিরে আসা ক্রেতার জন্য; প্রথমবার এলে লুকানো) */}
+      <RecentlyViewed background="gray" />
+
+      {homeSections.reviews?.length > 0 && (
+        <section className="py-12 bg-white" aria-labelledby="customer-reviews">
+          <div className="px-6 xl:px-30">
+            <h2 id="customer-reviews" className="text-xl lg:text-2xl font-bold mb-8">
+              Customer Reviews
+            </h2>
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {homeSections.reviews.slice(0, 3).map((review) => (
+                <article
+                  key={review._id}
+                  className="rounded-lg border border-gray-200 bg-white p-5"
+                >
+                  <div className="flex items-center gap-1 text-amber-500" aria-label={`${review.rating} out of 5 stars`}>
+                    {Array.from({ length: 5 }).map((_, index) => (
+                      <Star
+                        key={index}
+                        className={`size-4 ${index < review.rating ? "fill-current" : "text-gray-300"}`}
+                      />
+                    ))}
+                  </div>
+                  <p className="mt-3 text-sm text-gray-700 line-clamp-4">
+                    “{review.message}”
+                  </p>
+                  <p className="mt-4 text-sm font-bold">{review.name}</p>
+                  <p className="mt-1 text-xs text-gray-500 line-clamp-1">
+                    {review.productTitle}
+                  </p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* newsletter section */}
-      <section className="py-12">
+      <section className="py-12 bg-white">
         <div className="px-6 xl:px-30">
           <div className="bg-[#d1ede4] flex items-center justify-between p-4 sm:p-10 lg:px-14 lg:py-20 rounded-lg relative">
             <div>
@@ -250,19 +390,41 @@ const ShoppingHome = () => {
                 Get exclusive tech deals
               </h2>
               <h4 className="text-muted-foreground text-sm mb-8">
-                Subscribe and get 10% off your first order
+                Get new arrivals and exclusive deals
               </h4>
-              <div className="bg-white flex items-center w-full h-10 lg:h-12 rounded-full">
-                <Send className="size-7 mx-3 lg:mx-5 text-gray-500" />
+              <form
+                onSubmit={handleNewsletterSubmit}
+                className="bg-white flex items-center w-full h-10 lg:h-12 rounded-full"
+              >
+                <Send className="size-7 mx-3 lg:mx-5 shrink-0 text-gray-500" />
                 <input
                   type="email"
+                  required
+                  value={newsletterEmail}
+                  onChange={(event) => setNewsletterEmail(event.target.value)}
                   placeholder="Enter your email"
                   className="w-full outline-none border-none pr-5 max-sm:text-sm"
                 />
-                <Button className="rounded-full h-full sm:px-10 bg-[#00684a] hover:bg-[#00593f] cursor-pointer">
-                  Subscribe
+                <Button
+                  type="submit"
+                  disabled={subscribing}
+                  className="rounded-full h-full shrink-0 sm:px-10 bg-[#00684a] hover:bg-[#00593f] cursor-pointer"
+                >
+                  {subscribing ? "Joining…" : "Subscribe"}
                 </Button>
-              </div>
+              </form>
+              {newsletterStatus && (
+                <p
+                  role="status"
+                  className={`mt-3 text-sm font-semibold ${
+                    newsletterStatus.type === "success"
+                      ? "text-[#00684a]"
+                      : "text-red-700"
+                  }`}
+                >
+                  {newsletterStatus.message}
+                </p>
+              )}
             </div>
             <div className="w-110 absolute bottom-0 right-0 rounded-lg overflow-hidden hidden lg:block">
               <img src={gadgets} alt="gadgets image" className="w-full" />

@@ -178,6 +178,25 @@ export const updateUserPassword = createAsyncThunk(
   },
 );
 
+export const deleteUserAccount = createAsyncThunk(
+  "/auth/delete-account",
+  async (_, { rejectWithValue }) => {
+    const token = getToken();
+    try {
+      const response = await axios.delete(
+        `${import.meta.env.VITE_API_URL}/api/auth/account`,
+        {
+          headers: { Authorization: `Bearer ${token}` },
+          withCredentials: true,
+        },
+      );
+      return response.data;
+    } catch (error) {
+      return failure(error, rejectWithValue);
+    }
+  },
+);
+
 const authSlice = createSlice({
   name: "auth",
   initialState,
@@ -285,6 +304,15 @@ const authSlice = createSlice({
       })
       .addCase(updateUserPassword.rejected, (state) => {
         state.isLoading = false;
+      })
+      .addCase(deleteUserAccount.fulfilled, (state, action) => {
+        if (action.payload?.success) {
+          state.isAuthenticated = false;
+          state.user = null;
+          state.token = null;
+          state.isLoading = false;
+          clearToken();
+        }
       });
   },
 });

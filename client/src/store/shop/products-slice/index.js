@@ -16,7 +16,25 @@ const initialState = {
   productDetails: null,
   relatedProducts: [],
   featuredProducts: [],
+  homeSections: {
+    featured: [],
+    newArrivals: [],
+    onSale: [],
+    bestSellers: [],
+    brands: [],
+    reviews: [],
+  },
 };
+
+export const fetchHomeSections = createAsyncThunk(
+  "/products/fetchHomeSections",
+  async () => {
+    const result = await axios.get(
+      `${import.meta.env.VITE_API_URL}/api/shop/products/home`,
+    );
+    return result?.data;
+  },
+);
 
 export const fetchAllFilteredProducts = createAsyncThunk(
   "/products/fetchAllFilteredProducts",
@@ -178,6 +196,11 @@ const shoppingProductSlice = createSlice({
       .addCase(fetchFeaturedProducts.rejected, (state) => {
         state.isLoading = false;
         state.featuredProducts = [];
+      })
+      .addCase(fetchHomeSections.fulfilled, (state, action) => {
+        if (action.payload?.data) {
+          state.homeSections = action.payload.data;
+        }
       });
   },
 });

@@ -11,6 +11,7 @@ const adminProductsRouter = require("./routes/admin/products-routes");
 const adminOrderRouter = require("./routes/admin/order-routes");
 const adminPromoRouter = require("./routes/admin/promo-routes");
 const adminCategoryRouter = require("./routes/admin/category-routes");
+const adminBrandRouter = require("./routes/admin/brand-routes");
 const shopCategoryRouter = require("./routes/shop/category-routes");
 const adminBannerRouter = require("./routes/admin/banner-routes");
 const shopBannerRouter = require("./routes/shop/banner-routes");
@@ -27,6 +28,7 @@ const {
 const shopSearchRouter = require("./routes/shop/search-routes");
 const shopReviewRouter = require("./routes/shop/review-routes");
 const shopWishlistRouter = require("./routes/shop/wishlist-routes");
+const shopNewsletterRouter = require("./routes/shop/newsletter-routes");
 
 // creating database connection
 const dburl = process.env.MONGODB_URL;
@@ -102,6 +104,7 @@ app.use("/api/admin/products", adminProductsRouter);
 app.use("/api/admin/orders", adminOrderRouter);
 app.use("/api/admin/promos", adminPromoRouter);
 app.use("/api/admin/categories", adminCategoryRouter);
+app.use("/api/admin/brands", adminBrandRouter);
 app.use("/api/admin/banners", adminBannerRouter);
 
 app.use("/api/shop/products", shopProductsRouter);
@@ -113,6 +116,7 @@ app.use("/api/shop/order", shopOrderRouter);
 app.use("/api/shop/search", shopSearchRouter);
 app.use("/api/shop/review", shopReviewRouter);
 app.use("/api/shop/wishlist", shopWishlistRouter);
+app.use("/api/shop/newsletter", shopNewsletterRouter);
 
 app.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);

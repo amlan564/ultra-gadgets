@@ -12,7 +12,7 @@ import {
  * Home page-এর "Recently Viewed": ক্রেতা আগে যে product-গুলো দেখেছিল (শেষে দেখা আগে)।
  * product page খুললে id জমা হয় (addRecentlyViewed)। প্রথমবার আসা ক্রেতার জন্য অংশটা লুকানো।
  */
-const RecentlyViewed = () => {
+const RecentlyViewed = ({ background = "white" }) => {
   const [items, setItems] = useState([]);
   const handleAddToCart = useAddToCart();
 
@@ -47,7 +47,10 @@ const RecentlyViewed = () => {
   if (items.length === 0) return null;
 
   return (
-    <section className="py-12" aria-labelledby="recently-viewed-heading">
+    <section
+      className={`py-12 ${background === "gray" ? "bg-gray-50" : "bg-white"}`}
+      aria-labelledby="recently-viewed-heading"
+    >
       <div className="px-6 xl:px-30">
         <div className="flex items-center justify-between gap-4 mb-8">
           <h2

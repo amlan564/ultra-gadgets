@@ -11,6 +11,7 @@ const {
   checkResetToken,
   resetPassword,
   handleProfileImageUpload,
+  deleteAccount,
 } = require("../../controllers/auth/auth-controller");
 const { uploadProfileImage } = require("../../helpers/cloudinary");
 const {
@@ -39,6 +40,7 @@ router.put(
   updatePasswordLimiter,
   updatePassword,
 );
+router.delete("/account", authMiddleware, deleteAccount);
 router.get("/check-auth", authMiddleware, checkAuth);
 
 // password ভুলে গেলে: email-এ link, link যাচাই, নতুন password

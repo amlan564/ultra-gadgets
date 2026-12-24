@@ -146,6 +146,7 @@ const updatePasswordLimiter = rateLimit({
 
 module.exports = {
   rateLimit,
+  clientIp,
   loginLimiters,
   registerLimiters,
   updatePasswordLimiter,

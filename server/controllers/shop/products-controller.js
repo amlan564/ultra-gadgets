@@ -4,6 +4,10 @@ const Product = require("../../models/Product");
 const { buildKeywordFilter, escapeRegex } = require("../../helpers/search");
 const { categoryMatcher } = require("../../helpers/categories");
 const { SHOP_VISIBLE } = require("../../helpers/products");
+const Order = require("../../models/Order");
+const ProductReview = require("../../models/Review");
+const Brand = require("../../models/Brand");
+const { VISIBLE_ORDER_FILTER } = require("../../helpers/stripe-orders");
 
 const MAX_PAGE_SIZE = 60;
 
@@ -398,7 +402,10 @@ const getMenuBrands = async (req, res) => {
 
 const getFeaturedProducts = async (req, res) => {
   try {
-    const featuredProducts = await Product.find({ featured: true, ...SHOP_VISIBLE })
+    const featuredProducts = await Product.find({
+      featured: true,
+      ...SHOP_VISIBLE,
+    })
       .sort({ createdAt: -1 })
       .select("title price salePrice images category totalStock featured");
 
@@ -415,7 +422,177 @@ const getFeaturedProducts = async (req, res) => {
   }
 };
 
+// home page-এর সব সারি একবারে: Featured, New Arrivals, On Sale, Best Sellers,
+// Shop by Brand আর customer-দের ভালো review। খালি সারি page নিজেই লুকায়
+const HOME_ROW_LIMIT = 12;
+const BEST_SELLER_DAYS = 30;
+const getHomeSections = async (req, res) => {
+  try {
+    const card = (filter, sort) =>
+      Product.find({ ...SHOP_VISIBLE, ...filter })
+        .sort(sort)
+        .limit(HOME_ROW_LIMIT)
+        .select(CARD_FIELDS)
+        .lean();
+
+    const since = new Date(Date.now() - BEST_SELLER_DAYS * 24 * 60 * 60 * 1000);
+    const [
+      featured,
+      newArrivals,
+      onSaleRaw,
+      soldRows,
+      brandRows,
+      brandLogos,
+      reviewRows,
+    ] =
+      await Promise.all([
+        card({ featured: true }, { createdAt: -1 }),
+        card({}, { createdAt: -1 }),
+        Product.find({ ...SHOP_VISIBLE, salePrice: { $gt: 0 } })
+          .select(CARD_FIELDS)
+          .lean(),
+        // গত ৩০ দিনে আসলে বিক্রি হয়েছে (বাতিল আর টাকা না দেওয়া card অর্ডার বাদ)
+        Order.aggregate([
+          {
+            $match: {
+              ...VISIBLE_ORDER_FILTER,
+              orderStatus: { $nin: ["Cancelled", "Rejected"] },
+              orderDate: { $gte: since },
+            },
+          },
+          { $unwind: "$cartItems" },
+          {
+            $group: {
+              _id: "$cartItems.productId",
+              sold: { $sum: { $ifNull: ["$cartItems.quantity", 0] } },
+            },
+          },
+          { $sort: { sold: -1 } },
+          { $limit: 30 },
+        ]),
+        Product.aggregate([
+          { $match: { ...SHOP_VISIBLE, brand: { $nin: ["", null] } } },
+          {
+            $group: {
+              _id: { $toLower: "$brand" },
+              name: { $first: "$brand" },
+              count: { $sum: 1 },
+              image: { $first: { $arrayElemAt: ["$images", 0] } },
+            },
+          },
+          { $sort: { count: -1, name: 1 } },
+          { $limit: 12 },
+        ]),
+        Brand.find({}).sort({ sortOrder: 1, name: 1 }).lean(),
+        // ৪ বা ৫ তারার, লেখা আছে এমন সবশেষ review
+        ProductReview.find({
+          rating: { $gte: 4 },
+          reviewMessage: { $exists: true, $ne: "" },
+        })
+          .sort({ createdAt: -1 })
+          .limit(20)
+          .lean(),
+      ]);
+
+    // ছাড় বেশি (টাকায়) আগে
+    const onSale = onSaleRaw
+      .filter((p) => p.salePrice < p.price)
+      .sort((a, b) => b.price - b.salePrice - (a.price - a.salePrice))
+      .slice(0, HOME_ROW_LIMIT);
+
+    const soldIds = soldRows
+      .map((row) => row._id)
+      .filter((id) => mongoose.isValidObjectId(id));
+    const soldProducts = await Product.find({
+      _id: { $in: soldIds },
+      ...SHOP_VISIBLE,
+    })
+      .select(CARD_FIELDS)
+      .lean();
+    const soldById = new Map(soldProducts.map((p) => [String(p._id), p]));
+    const bestSellers = soldIds
+      .map((id) => soldById.get(String(id)))
+      .filter(Boolean)
+      .slice(0, HOME_ROW_LIMIT);
+
+    // review-এর সাথে product-এর নাম; লুকানো/মুছে যাওয়া product-এর review বাদ
+    const reviewProducts = await Product.find({
+      _id: {
+        $in: reviewRows
+          .map((r) => r.productId)
+          .filter((id) => mongoose.isValidObjectId(id)),
+      },
+      ...SHOP_VISIBLE,
+    })
+      .select("title images")
+      .lean();
+    const reviewProductById = new Map(
+      reviewProducts.map((p) => [String(p._id), p]),
+    );
+    // নামের প্রথম অংশ আর পরের অংশের প্রথম অক্ষর ("Amlan C.")
+    const shortName = (name = "") => {
+      const parts = String(name).trim().split(/\s+/).filter(Boolean);
+      if (!parts.length) return "Customer";
+      return parts.length > 1
+        ? `${parts[0]} ${parts[parts.length - 1].charAt(0).toUpperCase()}.`
+        : parts[0];
+    };
+    const reviews = reviewRows
+      .filter((r) => reviewProductById.has(String(r.productId)))
+      .slice(0, 6)
+      .map((r) => {
+        const product = reviewProductById.get(String(r.productId));
+        return {
+          _id: r._id,
+          name: shortName(r.fullName),
+          rating: r.rating,
+          message: String(r.reviewMessage).slice(0, 300),
+          date: r.createdAt,
+          productId: String(product._id),
+          productTitle: product.title,
+          productImage: product.images?.[0] || "",
+        };
+      });
+
+    // ব্রাউজার ১ মিনিট মনে রাখে
+    res.set("Cache-Control", "public, max-age=60");
+    res.status(200).json({
+      success: true,
+      data: {
+        featured,
+        newArrivals,
+        onSale,
+        bestSellers,
+        brands: brandLogos
+          .map((brand) => {
+            const productRow = brandRows.find(
+              (row) =>
+                String(row.name).trim().toLowerCase() ===
+                String(brand.name).trim().toLowerCase(),
+            );
+            return productRow
+              ? {
+                  name: brand.name,
+                  count: productRow.count,
+                  image: brand.logo || "",
+                }
+              : null;
+          })
+          .filter(Boolean),
+        reviews,
+      },
+    });
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({
+      success: false,
+      message: "Something went wrong. Please try again.",
+    });
+  }
+};
+
 module.exports = {
+  getHomeSections,
   getFilteredProducts,
   getProductDetails,
   getRelatedProducts,

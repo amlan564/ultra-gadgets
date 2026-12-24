@@ -10,6 +10,12 @@ const { waitUntil } = require("@vercel/functions");
 const jwt = require("jsonwebtoken");
 const { imageUploadUtil } = require("../../helpers/cloudinary");
 const User = require("../../models/User");
+const Address = require("../../models/Address");
+const Cart = require("../../models/Cart");
+const WishlistItem = require("../../models/Wishlist");
+const ProductReview = require("../../models/Review");
+const Order = require("../../models/Order");
+const Subscriber = require("../../models/Subscriber");
 const { normalizeBdPhone } = require("../../helpers/phone");
 
 // login token-এর গোপন চাবি: .env-এর JWT_SECRET থেকে আসে।
@@ -424,6 +430,60 @@ const checkAuth = async (req, res) => {
   }
 };
 
+const deleteAccount = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) {
+      return res.status(401).json({ success: false, message: "Please log in again." });
+    }
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(404).json({ success: false, message: "User not found." });
+    }
+    if (user.role === "admin") {
+      return res.status(403).json({
+        success: false,
+        message: "Admin accounts cannot be deleted from this page.",
+      });
+    }
+
+    await Promise.all([
+      Address.deleteMany({ userId }),
+      Cart.deleteMany({ userId }),
+      WishlistItem.deleteMany({ userId }),
+      ProductReview.deleteMany({ userId }),
+      Subscriber.deleteOne({ email: user.email }),
+    ]);
+
+    await Order.updateMany(
+      { userId },
+      {
+        $set: {
+          userId: "deleted",
+          fullName: "Deleted Account",
+          "addressInfo.name": "Deleted Account",
+          "addressInfo.address": "",
+          "addressInfo.postalCode": "",
+          "addressInfo.phone": "",
+          orderNote: "",
+        },
+      },
+    );
+
+    await User.deleteOne({ _id: userId });
+    res.clearCookie("token").json({
+      success: true,
+      message: "Your account has been deleted.",
+    });
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({
+      success: false,
+      message: "Could not delete your account. Please try again.",
+    });
+  }
+};
+
 const authMiddleware = async (req, res, next) => {
   const authHeader = req.headers["authorization"];
   const token = authHeader && authHeader.split(" ")[1];
@@ -643,6 +703,7 @@ module.exports = {
   checkResetToken,
   resetPassword,
   handleProfileImageUpload,
+  deleteAccount,
   registerUser,
   loginUser,
   logoutUser,

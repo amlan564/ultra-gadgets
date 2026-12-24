@@ -6,6 +6,7 @@ import {
   Image,
   TicketPercent,
   Shapes,
+  Tag,
 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "../ui/sheet";
@@ -28,6 +29,12 @@ const adminSideBarMenuItems = [
     label: "Categories",
     path: "/admin/categories",
     icon: <Shapes />,
+  },
+  {
+    id: "brands",
+    label: "Brands",
+    path: "/admin/brands",
+    icon: <Tag />,
   },
   {
     id: "products",
